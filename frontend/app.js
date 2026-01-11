@@ -1,6 +1,9 @@
 // API Configuration
 const API_URL = 'http://localhost:8002'; // Change to your API URL if different
 
+// Session Management
+let sessionId = localStorage.getItem('session_id') || null;
+
 // DOM Elements
 const form = document.getElementById('query-form');
 const questionInput = document.getElementById('question-input');
@@ -8,6 +11,31 @@ const messagesDiv = document.getElementById('messages');
 const submitBtn = document.getElementById('submit-btn');
 const btnText = document.getElementById('btn-text');
 const btnSpinner = document.getElementById('btn-spinner');
+
+// Initialize session on page load
+async function initializeSession() {
+    if (!sessionId) {
+        try {
+            const response = await fetch(`${API_URL}/session`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            });
+            if (response.ok) {
+                const data = await response.json();
+                sessionId = data.session_id;
+                localStorage.setItem('session_id', sessionId);
+                console.log('Session initialized:', sessionId);
+            }
+        } catch (error) {
+            console.error('Failed to initialize session:', error);
+        }
+    }
+}
+
+// Initialize session when page loads
+initializeSession();
 
 // Remove welcome message when user starts typing
 questionInput.addEventListener('focus', () => {
@@ -38,6 +66,11 @@ form.addEventListener('submit', async (e) => {
     setLoading(true);
     
     try {
+        // Ensure session is initialized
+        if (!sessionId) {
+            await initializeSession();
+        }
+        
         const response = await fetch(`${API_URL}/query`, {
             method: 'POST',
             headers: {
@@ -45,6 +78,7 @@ form.addEventListener('submit', async (e) => {
             },
             body: JSON.stringify({
                 question: question,
+                session_id: sessionId,
                 force_refresh: false
             })
         });
@@ -56,6 +90,12 @@ form.addEventListener('submit', async (e) => {
         
         const data = await response.json();
         addMessage(data.answer, 'assistant');
+        
+        // Update session_id if it changed
+        if (data.session_id && data.session_id !== sessionId) {
+            sessionId = data.session_id;
+            localStorage.setItem('session_id', sessionId);
+        }
         
     } catch (error) {
         console.error('Error:', error);
